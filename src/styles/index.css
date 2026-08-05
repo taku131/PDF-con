@@ -1,0 +1,425 @@
+/*
+ * PDF結合ツール スタイルシート
+ */
+
+:root {
+  --color-bg: #f6f7fb;
+  --color-surface: #ffffff;
+  --color-border: #dde1e8;
+  --color-text: #1f2430;
+  --color-text-muted: #6b7280;
+  --color-primary: #2563eb;
+  --color-primary-hover: #1d4ed8;
+  --color-primary-contrast: #ffffff;
+  --color-error: #dc2626;
+  --color-error-bg: #fdecec;
+  --color-error-border: #f5b5b5;
+  --color-success: #16a34a;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --spacing-xs: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+  --font-size-base: 15px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Segoe UI', system-ui, -apple-system,
+    sans-serif;
+  font-size: var(--font-size-base);
+  line-height: 1.6;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+.app {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--spacing-xl) var(--spacing-lg) var(--spacing-xl);
+}
+
+/* ---------- ヘッダー ---------- */
+
+.app-header {
+  margin-bottom: var(--spacing-lg);
+}
+
+.app-header h1 {
+  margin: 0 0 var(--spacing-xs);
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+
+.app-subtitle {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+/* ---------- セクション共通 ---------- */
+
+.app-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-lg);
+}
+
+.section {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-lg);
+}
+
+.section h2 {
+  margin: 0 0 var(--spacing-md);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+/* ---------- エラーバナー ---------- */
+
+.error-banner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  margin-bottom: var(--spacing-lg);
+}
+
+.error-banner-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  background: var(--color-error-bg);
+  border: 1px solid var(--color-error-border);
+  color: var(--color-error);
+  border-radius: var(--radius-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  font-size: 0.9rem;
+}
+
+.error-banner-dismiss {
+  background: none;
+  border: none;
+  color: var(--color-error);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 var(--spacing-xs);
+}
+
+.error-banner-dismiss:hover {
+  opacity: 0.7;
+}
+
+/* ---------- ローディング表示 ---------- */
+
+.loading-text {
+  margin: var(--spacing-sm) 0 0;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.loading-text::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--spacing-xs);
+  border: 2px solid var(--color-border);
+  border-top-color: var(--color-primary);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+  vertical-align: middle;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- ドロップゾーン ---------- */
+
+.file-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  border: 2px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  padding: var(--spacing-xl);
+  text-align: center;
+  color: var(--color-text-muted);
+  background: var(--color-bg);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.file-dropzone:hover {
+  border-color: var(--color-primary);
+}
+
+.file-dropzone--active {
+  border-color: var(--color-primary);
+  background: rgba(37, 99, 235, 0.06);
+  color: var(--color-primary);
+}
+
+.file-dropzone--disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.file-dropzone p {
+  margin: 0;
+}
+
+/* ---------- ファイル一覧 / D&D並べ替え ---------- */
+
+.file-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.file-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-surface);
+  transition: box-shadow 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.file-item:hover {
+  border-color: var(--color-primary);
+}
+
+.file-list__row--dragging .file-item {
+  opacity: 0.5;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.file-list__row--drag-over .file-item {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+}
+
+.file-item__handle {
+  cursor: grab;
+  color: var(--color-text-muted);
+  font-size: 1.1rem;
+}
+
+.file-item__index {
+  flex: 0 0 auto;
+  min-width: 1.5em;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+}
+
+.file-item__body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.file-item__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.file-item__page-count {
+  color: var(--color-text-muted);
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.file-item__range-label {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
+}
+
+.file-item__range-input {
+  width: 180px;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+}
+
+.file-item__range-input:focus {
+  outline: none;
+  border-color: var(--color-primary);
+}
+
+.file-item__range-input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
+.file-item__error {
+  color: var(--color-error);
+  font-size: 0.8rem;
+  margin: var(--spacing-xs) 0 0;
+}
+
+.file-item__remove {
+  background: none;
+  border: none;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  font-size: 1rem;
+  padding: var(--spacing-xs);
+}
+
+.file-item__remove:hover {
+  color: var(--color-error);
+}
+
+/* ---------- ページプレビューグリッド ---------- */
+
+.page-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: var(--spacing-md);
+}
+
+.page-preview-grid--empty {
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
+}
+
+.page-preview-grid__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.page-preview-grid__thumb {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+}
+
+.page-preview-grid__image {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.page-preview-grid__loading,
+.page-preview-grid__error {
+  font-size: 0.7rem;
+  text-align: center;
+  padding: var(--spacing-xs);
+}
+
+.page-preview-grid__error {
+  color: var(--color-error);
+}
+
+.page-preview-grid__label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  text-align: center;
+  max-width: 100%;
+}
+
+.page-preview-grid__filename {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 結合ボタン ---------- */
+
+.merge-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+}
+
+.merge-button-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.merge-button {
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  border: none;
+  border-radius: var(--radius-sm);
+  padding: var(--spacing-sm) var(--spacing-lg);
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.merge-button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+}
+
+.merge-button:disabled {
+  background: var(--color-border);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+.merge-button-error {
+  color: var(--color-error);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.merge-hint {
+  color: var(--color-error);
+  font-size: 0.85rem;
+  margin: 0;
+}
