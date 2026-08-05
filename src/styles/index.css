@@ -407,7 +407,47 @@ body {
 .merge-button-wrapper {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-xs);
+  gap: var(--spacing-sm);
+  align-items: flex-start;
+}
+
+.merge-button-filename-label {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
+}
+
+.merge-button-filename-field {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--color-surface);
+}
+
+.merge-button-filename-field:focus-within {
+  border-color: var(--color-primary);
+}
+
+.merge-button-filename-input {
+  width: 220px;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: none;
+  font-size: 0.9rem;
+  color: var(--color-text);
+}
+
+.merge-button-filename-input:focus {
+  outline: none;
+}
+
+.merge-button-filename-suffix {
+  padding: var(--spacing-xs) var(--spacing-sm) var(--spacing-xs) 0;
+  color: var(--color-text-muted);
+  font-size: 0.9rem;
 }
 
 .merge-button {
