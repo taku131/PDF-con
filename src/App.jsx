@@ -7,33 +7,12 @@ import { parsePageRange } from './lib/pageRange';
 import { validatePdfFile, getPdfInfo } from './lib/pdfThumbnail';
 
 /**
- * ============================================================================
- * 他エージェント成果物への依存（未実装のため、以下のインターフェースを仮定してコードを書いている）
- * ============================================================================
- *
- * [担当1: 基盤・ファイル管理]
- * - FileDropzone: props = { onFilesAdded(fileArray: File[]), onError(message: string) }
- * - FileList:     props = { files, onReorder(sourceIndex, destinationIndex),
- *                            onPageRangeChange(fileId, rangeString), onRemoveFile(fileId) }
- *                 ※ onReorder のシグネチャはD&Dリストで一般的な (sourceIndex, destinationIndex) を仮定。
- *                    onRemoveFile はタスク仕様に明記が無いため、あれば使う想定の追加提案。
- *                    ※ FileList/FileItem/FileDropzone は本ファイル作成時点でまだ未実装（統合時に要確認）。
- * - parsePageRange(rangeString, totalPages): src/lib/pageRange.js が実装済みだったため実物を確認して合わせた。
- *                    例外は投げず `{ pages: number[] | null, error: string | null }` を返す。
- *                    成功時 error===null、失敗時 pages===null。空文字列/undefinedは全ページ扱い。
- *
- * [担当2: PDF処理・サムネイル]
- * - validatePdfFile(file: File): Promise<{ ok: boolean, pageCount?: number, error?: string }>
- * - getPdfInfo(arrayBuffer): ページ数取得用。仕様上は pageCount のみだが、サムネイル描画に
- *   pdfjs の doc オブジェクトが別途必要になるため、{ pageCount, doc? } を返す拡張を仮定した。
- *   doc が返らない場合でも pageCount のみで動作するようフォールバックしている。
- * - PagePreviewGrid: props = { pages: { id, fileId, fileName, pageNumber, doc, arrayBuffer }[] }
- *   結合順にフラット化した「ページ単位」のリストを渡す想定。
- * - mergePdfs(items: { arrayBuffer, pages: number[] }[]): Promise<Uint8Array>
- *   ※ MergeButton 側で呼び出す。App からは items（ファイル単位の配列）だけを渡す。
- *
- * これらの命名・シグネチャは本体が3エージェントの成果物を統合する際に調整される前提。
- * ============================================================================
+ * ページの結合順序は2段階で決まる。
+ * 1. 自然順（naturalPages）: ファイルの並び順 × 各ファイルのページ範囲指定 から機械的に算出。
+ * 2. 手動順（pageOrder）: プレビューでユーザーがドラッグして並べ替えた結果（ファイルをまたぐ
+ *    入れ替え＝インターリーブも許容する）。ページIDの配列として保持し、naturalPagesに存在する
+ *    IDだけを採用、新規に増えたページはpageOrderの末尾に追記する形で自然順とマージする
+ *    （resolveOrderedPages参照）。ファイル削除・範囲変更で消えたページのIDは自動的に無視される。
  */
 
 function createFileId() {
@@ -64,6 +43,9 @@ export default function App() {
 
   // ファイル追加時の検証・読み込み中フラグ（複数ファイル同時ドロップ時のローディング表示用）
   const [isProcessingFiles, setIsProcessingFiles] = useState(false);
+
+  // プレビューでの手動並べ替え結果（ページIDの配列）。空配列は「自然順のまま」を意味する。
+  const [pageOrder, setPageOrder] = useState([]);
 
   const dismissGlobalError = useCallback((index) => {
     setGlobalErrors((prev) => prev.filter((_, i) => i !== index));
@@ -207,11 +189,11 @@ export default function App() {
   }, []);
 
   /**
-   * 結合順のページリスト（プレビュー用）。
+   * 自然順のページリスト。
    * ファイル順 × 各ファイルの解決済みページ番号でフラット化する。
-   * これがアプリの中核ロジック: ファイルの並び替え・ページ範囲変更のたびに再計算される。
+   * ファイルの並び替え・ページ範囲変更のたびに再計算される（手動並べ替えの土台）。
    */
-  const previewPages = useMemo(() => {
+  const naturalPages = useMemo(() => {
     const result = [];
     for (const entry of files) {
       entry.pages.forEach((pageNumber, pageIndex) => {
@@ -231,12 +213,65 @@ export default function App() {
   }, [files]);
 
   /**
-   * mergePdfs への入力（ファイル単位: { arrayBuffer, pages: number[] }[]）。
-   * previewPages とは異なり、ファイル単位の粒度を保ったまま渡す（mergePdfsの仕様に合わせる）。
+   * 実際の結合・プレビュー順序。pageOrder（手動並べ替え）が指定されていれば
+   * それを優先しつつ、naturalPagesにもう存在しないIDは除外し、
+   * pageOrderにまだ無い新規ページ（ファイル追加・範囲変更で増えた分）は末尾に追加する。
+   */
+  const orderedPages = useMemo(() => {
+    if (pageOrder.length === 0) return naturalPages;
+    const byId = new Map(naturalPages.map((page) => [page.id, page]));
+    const result = [];
+    const seen = new Set();
+    for (const id of pageOrder) {
+      const page = byId.get(id);
+      if (page) {
+        result.push(page);
+        seen.add(id);
+      }
+    }
+    for (const page of naturalPages) {
+      if (!seen.has(page.id)) result.push(page);
+    }
+    return result;
+  }, [naturalPages, pageOrder]);
+
+  /**
+   * プレビュー上でのページ並べ替え（ファイルをまたぐ入れ替えも許容）。
+   * 現在の表示順(orderedPages)を基準に移動後のID配列を作り、pageOrderとして保存する。
+   */
+  const handlePageReorder = useCallback(
+    (sourceIndex, destinationIndex) => {
+      if (
+        sourceIndex == null ||
+        destinationIndex == null ||
+        sourceIndex === destinationIndex ||
+        sourceIndex < 0 ||
+        sourceIndex >= orderedPages.length ||
+        destinationIndex < 0 ||
+        destinationIndex >= orderedPages.length
+      ) {
+        return;
+      }
+      const nextIds = orderedPages.map((page) => page.id);
+      const [moved] = nextIds.splice(sourceIndex, 1);
+      nextIds.splice(destinationIndex, 0, moved);
+      setPageOrder(nextIds);
+    },
+    [orderedPages]
+  );
+
+  /**
+   * mergePdfs への入力（ページ単位のフラットな配列）。
+   * orderedPages の順序をそのまま結合順として渡す（ファイルをまたぐ順序も反映される）。
    */
   const mergeItems = useMemo(
-    () => files.map((entry) => ({ arrayBuffer: entry.arrayBuffer, pages: entry.pages })),
-    [files]
+    () =>
+      orderedPages.map((page) => ({
+        sourceId: page.fileId,
+        arrayBuffer: page.arrayBuffer,
+        pageNumber: page.pageNumber,
+      })),
+    [orderedPages]
   );
 
   const hasRangeError = files.some((entry) => entry.rangeError);
@@ -287,10 +322,11 @@ export default function App() {
           </section>
         )}
 
-        {previewPages.length > 0 && (
+        {orderedPages.length > 0 && (
           <section className="section">
             <h2>結合後のページプレビュー</h2>
-            <PagePreviewGrid pages={previewPages} />
+            <p className="section-hint">ページをドラッグすると、ファイルをまたいで順序を入れ替えられます。</p>
+            <PagePreviewGrid pages={orderedPages} onReorder={handlePageReorder} />
           </section>
         )}
 

@@ -1,81 +1,94 @@
 import { PDFDocument } from 'pdf-lib';
 
 /**
- * 複数のPDFファイル（の元データ）を、指定された順序・指定されたページ範囲で
- * 1つのPDFに結合する。
+ * 複数のPDFファイルから、指定された「フラットなページ順序」で1つのPDFに結合する。
+ * ファイルをまたいだページの入れ替え（インターリーブ）に対応するため、
+ * ファイル単位ではなく「1ページごと」のエントリを結合したい順にそのまま並べて渡す。
  *
- * @param {Array<{ arrayBuffer: ArrayBuffer, pages: number[] }>} items
- *   結合したい順に並んだ配列。
+ * @param {Array<{ sourceId: string, arrayBuffer: ArrayBuffer, pageNumber: number }>} flatPages
+ *   結合したい順に並んだページのリスト。
+ *   - sourceId: 元ファイルを識別するID（同じファイルなら同じsourceIdを渡すこと。
+ *               同じsourceIdのエントリは同じarrayBufferを持つ前提）
  *   - arrayBuffer: 元PDFファイルの生バイト列
- *   - pages: そのファイルから抽出したいページ番号（1始まり）の配列。
- *            抽出順・重複・並び替えは呼び出し側（pageRange.js でパース済み）の
- *            指定通りにそのまま採用する。
- *   ※ ページの抽出はファイル単位でまとめて行うため、「ファイルAの1ページ目→
- *      ファイルBの1ページ目→ファイルAの2ページ目」のようなファイルをまたいだ
- *      インターリーブはサポートしない（items の並び＝ファイルの結合順、
- *      各要素の pages＝そのファイル内でのページ抽出順、という2段構成）。
+ *   - pageNumber: そのファイル内でのページ番号（1始まり）。重複・任意の並び順を許容する。
  *
  * @returns {Promise<Uint8Array>} 結合後PDFのバイト列（PDFDocument#save() の結果）
  * @throws {Error} 引数不正、壊れたPDF、存在しないページ番号指定、保存失敗時に
  *                 分かりやすいメッセージ付きでthrowする（黙って握りつぶさない）
  */
-export async function mergePdfs(items) {
-  if (!Array.isArray(items) || items.length === 0) {
-    throw new Error('結合するPDFファイルが指定されていません。');
+export async function mergePdfs(flatPages) {
+  if (!Array.isArray(flatPages) || flatPages.length === 0) {
+    throw new Error('結合するページが指定されていません。');
+  }
+
+  // sourceIdごとに、リクエストされたページ番号を出現順のまま集約する。
+  // （同じsourceDocは1回だけload・copyPagesし、結果をFIFOキューとして
+  //  最終的なflatPagesの順序どおりにaddPageで消費する）
+  const sourceOrder = [];
+  const sourceRequests = new Map(); // sourceId -> { arrayBuffer, pageNumbers: number[] }
+
+  for (const item of flatPages) {
+    const { sourceId, arrayBuffer, pageNumber } = item ?? {};
+    if (!sourceId) {
+      throw new Error('ページの参照元ファイルを特定できませんでした。');
+    }
+    if (!arrayBuffer) {
+      throw new Error(`ファイル(${sourceId})のデータが空です。`);
+    }
+    if (!sourceRequests.has(sourceId)) {
+      sourceRequests.set(sourceId, { arrayBuffer, pageNumbers: [] });
+      sourceOrder.push(sourceId);
+    }
+    sourceRequests.get(sourceId).pageNumbers.push(pageNumber);
   }
 
   const mergedDoc = await PDFDocument.create();
-  let copiedAnyPage = false;
+  const copiedQueues = new Map(); // sourceId -> コピー済みPDFPage[]（pageNumbersと同じ順序）
 
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i] ?? {};
-    const { arrayBuffer, pages } = item;
-    const fileLabel = `${i + 1}番目のファイル`;
-
-    if (!arrayBuffer) {
-      throw new Error(`${fileLabel}のデータが空です。`);
-    }
-
-    if (!Array.isArray(pages) || pages.length === 0) {
-      // 抽出対象ページが0件のファイルはスキップ（エラーにはしない＝
-      // 「一時的に全ページ除外」というUI状態を許容するため）
-      continue;
-    }
+  for (const sourceId of sourceOrder) {
+    const { arrayBuffer, pageNumbers } = sourceRequests.get(sourceId);
 
     let srcDoc;
     try {
       srcDoc = await PDFDocument.load(arrayBuffer);
     } catch (err) {
       throw new Error(
-        `${fileLabel}の読み込みに失敗しました（破損しているか非対応の形式の可能性があります）: ${err?.message ?? err}`
+        `ファイル(${sourceId})の読み込みに失敗しました（破損しているか非対応の形式の可能性があります）: ${err?.message ?? err}`
       );
     }
 
     const pageCount = srcDoc.getPageCount();
-    const zeroBasedIndices = pages.map((p) => p - 1); // pdf-libのcopyPagesは0始まり
+    const zeroBasedIndices = pageNumbers.map((p) => p - 1); // pdf-libのcopyPagesは0始まり
 
     for (const idx of zeroBasedIndices) {
       if (!Number.isInteger(idx) || idx < 0 || idx >= pageCount) {
         throw new Error(
-          `${fileLabel}に存在しないページ番号(${idx + 1})が指定されました（全${pageCount}ページ）。`
+          `ファイル(${sourceId})に存在しないページ番号(${idx + 1})が指定されました（全${pageCount}ページ）。`
         );
       }
     }
 
-    let copiedPages;
     try {
-      copiedPages = await mergedDoc.copyPages(srcDoc, zeroBasedIndices);
+      copiedQueues.set(sourceId, await mergedDoc.copyPages(srcDoc, zeroBasedIndices));
     } catch (err) {
-      throw new Error(`${fileLabel}のページコピーに失敗しました: ${err?.message ?? err}`);
-    }
-
-    for (const page of copiedPages) {
-      mergedDoc.addPage(page);
-      copiedAnyPage = true;
+      throw new Error(`ファイル(${sourceId})のページコピーに失敗しました: ${err?.message ?? err}`);
     }
   }
 
-  if (!copiedAnyPage) {
+  // 元のflatPagesの並び（ファイルをまたいだ任意の順序）どおりにaddPageする。
+  // 同じsourceIdのページは、コピー時と同じ順序でキューから1つずつ取り出す。
+  const cursors = new Map();
+  let addedAnyPage = false;
+  for (const item of flatPages) {
+    const { sourceId } = item;
+    const queue = copiedQueues.get(sourceId);
+    const cursor = cursors.get(sourceId) ?? 0;
+    mergedDoc.addPage(queue[cursor]);
+    cursors.set(sourceId, cursor + 1);
+    addedAnyPage = true;
+  }
+
+  if (!addedAnyPage) {
     throw new Error('結合対象のページが1つもありません。');
   }
 

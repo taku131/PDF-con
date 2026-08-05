@@ -3,26 +3,21 @@ import { getPdfInfo, renderPageThumbnail } from '../lib/pdfThumbnail';
 
 /**
  * 結合前プレビュー用のグリッド表示コンポーネント。
- *
- * 【設計判断】サムネイル生成（pdfThumbnail.js の呼び出し）はこのコンポーネント
- * 内部の useEffect で行う方式にした。
- * 理由: src/App.jsx（担当3の成果物）を確認したところ、PagePreviewGrid には
- * `{ id, fileId, fileName, pageNumber, doc, arrayBuffer }` という
- * “未描画のページ情報” がそのまま渡ってくる設計になっていた
- * （サムネイル生成済みの thumbnailUrl は渡ってこない）。
- * このインターフェースに合わせ、doc（なければ arrayBuffer から取得）と
- * pageNumber を受け取り、コンポーネント内で renderPageThumbnail を呼んで
- * 1ページずつ遅延描画する設計にした。
+ * サムネイル生成（pdfThumbnail.js の呼び出し）はコンポーネント内部の useEffect で行う。
+ * doc（なければ arrayBuffer から取得）と pageNumber を受け取り、1ページずつ遅延描画する。
  *
  * 【propsの形】
  * pages: Array<{
- *   id?: string,               // 一意キー。省略時は `${fileId}-${pageNumber}-${index}` で代用
+ *   id: string,                // 一意キー
  *   fileId: string,            // どのファイル由来か
  *   fileName: string,          // 表示用ファイル名
  *   pageNumber: number,        // そのファイル内での1始まりページ番号
  *   doc?: PDFDocumentProxy,    // pdfThumbnail.getPdfInfo() が返す doc（あれば優先して使う）
  *   arrayBuffer?: ArrayBuffer, // doc が無い場合、これから getPdfInfo() で doc を取得する
  * }>
+ * onReorder?: (sourceIndex: number, destinationIndex: number) => void
+ *   ページのドラッグ&ドロップ並べ替えが起きた際に呼ばれる（ファイルをまたぐ移動も許容）。
+ *   省略時はドラッグ操作自体を無効化する。
  *
  * doc・arrayBuffer のどちらも無いページはエラー表示にする。
  */
@@ -101,7 +96,11 @@ function PagePreviewItem({ item }) {
   );
 }
 
-export default function PagePreviewGrid({ pages = [] }) {
+export default function PagePreviewGrid({ pages = [], onReorder }) {
+  const [draggedIndex, setDraggedIndex] = useState(null);
+  const [dragOverIndex, setDragOverIndex] = useState(null);
+  const draggable = typeof onReorder === 'function';
+
   if (!pages || pages.length === 0) {
     return (
       <div className="page-preview-grid page-preview-grid--empty">
@@ -110,12 +109,61 @@ export default function PagePreviewGrid({ pages = [] }) {
     );
   }
 
+  const handleDragStart = (index) => (event) => {
+    setDraggedIndex(index);
+    event.dataTransfer.effectAllowed = 'move';
+    // Firefox対策: dataTransferに何かセットしないとドラッグが開始されないブラウザがある
+    event.dataTransfer.setData('text/plain', String(index));
+  };
+
+  const handleDragOver = (index) => (event) => {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (index !== dragOverIndex) {
+      setDragOverIndex(index);
+    }
+  };
+
+  const handleDragLeave = (index) => () => {
+    setDragOverIndex((current) => (current === index ? null : current));
+  };
+
+  const handleDrop = (index) => (event) => {
+    event.preventDefault();
+    const fromIndex = draggedIndex ?? Number(event.dataTransfer.getData('text/plain'));
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+    if (Number.isNaN(fromIndex) || fromIndex === index) return;
+    onReorder(fromIndex, index);
+  };
+
+  const handleDragEnd = () => {
+    setDraggedIndex(null);
+    setDragOverIndex(null);
+  };
+
   return (
     <div className="page-preview-grid">
-      {pages.map((item, index) => {
-        const key = item.id ?? `${item.fileId}-${item.pageNumber}-${index}`;
-        return <PagePreviewItem key={key} item={item} />;
-      })}
+      {pages.map((item, index) => (
+        <div
+          key={item.id}
+          className={`page-preview-grid__cell${
+            draggedIndex === index ? ' page-preview-grid__cell--dragging' : ''
+          }${
+            dragOverIndex === index && draggedIndex !== index
+              ? ' page-preview-grid__cell--drag-over'
+              : ''
+          }`}
+          draggable={draggable}
+          onDragStart={draggable ? handleDragStart(index) : undefined}
+          onDragOver={draggable ? handleDragOver(index) : undefined}
+          onDragLeave={draggable ? handleDragLeave(index) : undefined}
+          onDrop={draggable ? handleDrop(index) : undefined}
+          onDragEnd={draggable ? handleDragEnd : undefined}
+        >
+          <PagePreviewItem item={item} />
+        </div>
+      ))}
     </div>
   );
 }
