@@ -63,6 +63,7 @@ export default function MergeSection({ items, disabled }) {
   const [compressionError, setCompressionError] = useState(null);
   const [compressedBytes, setCompressedBytes] = useState(null);
   const [compressedSize, setCompressedSize] = useState(0);
+  const [compressionStats, setCompressionStats] = useState(null); // compressPdfが返すstats | null
 
   // stale state対策: 直近の結合に使ったitems参照を記録しておき、
   // 現在のitemsと異なる参照になったら（ファイル一覧やページ範囲が変わったら）
@@ -97,6 +98,7 @@ export default function MergeSection({ items, disabled }) {
     setCompressionError(null);
     setCompressedBytes(null);
     setCompressedSize(0);
+    setCompressionStats(null);
   }, [items]);
   // ↑ 依存配列は [items] のみ。エフェクト内でstateの読み取りは行わず、refとpropsだけを見て
   // 判定するため、このエフェクトが自分自身を再トリガーすることはない
@@ -137,6 +139,7 @@ export default function MergeSection({ items, disabled }) {
       setCompressionError(null);
       setCompressedBytes(null);
       setCompressedSize(0);
+      setCompressionStats(null);
     } catch (err) {
       console.error('PDFの結合に失敗しました', err);
       if (itemsRef.current === requestItems) {
@@ -171,22 +174,28 @@ export default function MergeSection({ items, disabled }) {
     setCompressionError(null);
     setCompressedBytes(null);
     setCompressedSize(0);
+    setCompressionStats(null);
     // totalが判明するまではnullのままにし、「0/0で開始済みに見える」表示を避ける
     // （JSX側でnullは「準備中」として扱う）。
     setCompressionProgress(null);
     setIsCompressing(true);
     try {
-      const result = await compressPdf(requestMergedBytes, compressionLevel, (progress) => {
-        if (mergedBytesRef.current !== requestMergedBytes) return;
-        setCompressionProgress(progress);
-      });
+      const { bytes: resultBytes, stats } = await compressPdf(
+        requestMergedBytes,
+        compressionLevel,
+        (progress) => {
+          if (mergedBytesRef.current !== requestMergedBytes) return;
+          setCompressionProgress(progress);
+        }
+      );
 
       // 完了時点でmergedBytesが別物に置き換わっていたら、この圧縮結果はもう
       // 現在のパネルに対応しないため静かに破棄する（ダウンロードボタンを出さない）。
       if (mergedBytesRef.current !== requestMergedBytes) return;
 
-      setCompressedBytes(result);
-      setCompressedSize(result.byteLength);
+      setCompressedBytes(resultBytes);
+      setCompressedSize(resultBytes.byteLength);
+      setCompressionStats(stats);
     } catch (err) {
       console.error('PDFの圧縮に失敗しました', err);
       if (mergedBytesRef.current === requestMergedBytes) {
@@ -303,6 +312,20 @@ export default function MergeSection({ items, disabled }) {
                     <p>
                       圧縮後のファイルサイズ: {formatFileSize(compressedSize)}（{reductionPercent}%削減）
                     </p>
+                    {compressionStats && (
+                      <p className="compression-panel__diagnostics">
+                        対象画像: 合計{compressionStats.totalImages}件中{compressionStats.eligibleImages}件が圧縮対象、
+                        実際に{compressionStats.replacedImages}件を圧縮しました。
+                        {compressionStats.totalImages > 0 && compressionStats.eligibleImages === 0 && (
+                          <>
+                            {' '}
+                            画像がJPEG形式でない、透過情報を含む、特殊なカラースペース（CMYK等）である、といった理由で
+                            対象外になった可能性があります。この場合、画像以外（フォントの埋め込み等）がファイルサイズの
+                            大半を占めていることも考えられます。
+                          </>
+                        )}
+                      </p>
+                    )}
                     <button type="button" className="compression-panel__download" onClick={handleDownloadCompressed}>
                       圧縮版をダウンロード
                     </button>

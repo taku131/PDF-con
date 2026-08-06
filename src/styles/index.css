@@ -626,6 +626,11 @@ body {
   font-size: 0.9rem;
 }
 
+.compression-panel__result p.compression-panel__diagnostics {
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+}
+
 .compression-panel__download {
   background: var(--color-primary);
   color: var(--color-primary-contrast);
