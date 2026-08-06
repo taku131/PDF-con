@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import FileDropzone from './components/FileDropzone';
 import FileList from './components/FileList';
 import PagePreviewGrid from './components/PagePreviewGrid';
-import MergeButton from './components/MergeButton';
+import MergeSection from './components/MergeSection';
 import { parsePageRange } from './lib/pageRange';
 import { validatePdfFile, getPdfInfo } from './lib/pdfThumbnail';
 
@@ -331,7 +331,7 @@ export default function App() {
         )}
 
         <section className="section merge-section">
-          <MergeButton items={mergeItems} disabled={mergeDisabled} />
+          <MergeSection items={mergeItems} disabled={mergeDisabled} />
           {hasRangeError && (
             <p className="merge-hint">ページ範囲の指定に誤りがあるファイルがあります。修正してください。</p>
           )}
