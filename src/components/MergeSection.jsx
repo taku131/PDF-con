@@ -35,6 +35,30 @@ function buildCompressedFileName(downloadFileName) {
   return `${base}-compressed.pdf`;
 }
 
+// pdfCompress.js の skipCounts のキー -> 表示用ラベル
+const SKIP_REASON_LABELS = {
+  unsupportedFilter: 'JPEG/生ビットマップ以外の形式',
+  hasMask: 'マスク画像を使用',
+  isSoftMask: '透過マスク画像自体',
+  unsafeColorSpace: '特殊なカラースペース（CMYK等）',
+  customDecode: 'カスタムDecode指定',
+  unsupportedBitDepth: '8bit以外の色深度',
+  invalidDimensions: '不正・巨大なサイズ',
+  other: 'その他',
+};
+
+/**
+ * compressPdf() が返す skipCounts（理由ごとの件数）を、0件の理由を除いた
+ * 読みやすい文字列（例: "JPEG/生ビットマップ以外の形式 12件、マスク画像を使用 3件"）に変換する。
+ */
+function describeSkipCounts(skipCounts) {
+  if (!skipCounts) return '';
+  return Object.entries(skipCounts)
+    .filter(([, count]) => count > 0)
+    .map(([reason, count]) => `${SKIP_REASON_LABELS[reason] ?? reason} ${count}件`)
+    .join('、');
+}
+
 function triggerDownload(bytes, fileName) {
   const blob = new Blob([bytes], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
@@ -316,12 +340,17 @@ export default function MergeSection({ items, disabled }) {
                       <p className="compression-panel__diagnostics">
                         対象画像: 合計{compressionStats.totalImages}件中{compressionStats.eligibleImages}件が圧縮対象、
                         実際に{compressionStats.replacedImages}件を圧縮しました。
+                        {compressionStats.totalImages > compressionStats.eligibleImages && (
+                          <>
+                            {' '}
+                            対象外の内訳:{' '}
+                            {describeSkipCounts(compressionStats.skipCounts)}。
+                          </>
+                        )}
                         {compressionStats.totalImages > 0 && compressionStats.eligibleImages === 0 && (
                           <>
                             {' '}
-                            画像がJPEG形式でない、透過情報を含む、特殊なカラースペース（CMYK等）である、といった理由で
-                            対象外になった可能性があります。この場合、画像以外（フォントの埋め込み等）がファイルサイズの
-                            大半を占めていることも考えられます。
+                            この場合、画像以外（フォントの埋め込み等）がファイルサイズの大半を占めていることも考えられます。
                           </>
                         )}
                       </p>
