@@ -1,4 +1,5 @@
 import { PDFDocument } from 'pdf-lib';
+import { deduplicateStreams } from './pdfDedupe';
 
 /**
  * 複数のPDFファイルから、指定された「フラットなページ順序」で1つのPDFに結合する。
@@ -90,6 +91,17 @@ export async function mergePdfs(flatPages) {
 
   if (!addedAnyPage) {
     throw new Error('結合対象のページが1つもありません。');
+  }
+
+  // 同じ画像・フォント・ページ内容を持つ元ファイルを何件も結合すると、
+  // copyPagesが毎回別オブジェクトとして複製するため、バイト単位で同一の
+  // データが何重にも重複することがある。保存前に重複排除しておくことで、
+  // 画質を一切落とさずにファイルサイズを縮小する（デフォルトの結合でも
+  // 常に有効。失敗しても結合自体は継続できるようフォールバックする）。
+  try {
+    await deduplicateStreams(mergedDoc);
+  } catch (err) {
+    console.warn('重複データの削除に失敗しましたが、結合は継続します:', err);
   }
 
   try {
