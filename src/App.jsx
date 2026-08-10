@@ -3,6 +3,7 @@ import FileDropzone from './components/FileDropzone';
 import FileList from './components/FileList';
 import PagePreviewGrid from './components/PagePreviewGrid';
 import MergeSection from './components/MergeSection';
+import SplitSection from './components/SplitSection';
 import { parsePageRange } from './lib/pageRange';
 import { validatePdfFile, getPdfInfo } from './lib/pdfThumbnail';
 
@@ -34,6 +35,10 @@ function resolvePageRange(rangeString, pageCount) {
 }
 
 export default function App() {
+  // 画面モード。'merge'（結合）と'split'（分割）を切り替える。
+  // 切り替えても各モードのstateはメモリ上に保持されたままで、表示/非表示だけが変わる。
+  const [mode, setMode] = useState('merge');
+
   // ファイル一覧。配列の並び順がそのまま結合順になる。
   // 各要素: { id, file, name, arrayBuffer, pageCount, doc, pageRangeString, pages, rangeError }
   const [files, setFiles] = useState([]);
@@ -280,11 +285,32 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <h1>PDF結合ツール</h1>
+        <h1>PDF結合・分割ツール</h1>
         <p className="app-subtitle">
-          複数のPDFを選んだ順番・ページ範囲で1つに結合します。ファイルは外部に送信されず、すべてブラウザ内で処理されます。
+          複数のPDFを選んだ順番・ページ範囲で1つに結合、または1つのPDFを複数ファイルに分割します。ファイルは外部に送信されず、すべてブラウザ内で処理されます。
         </p>
       </header>
+
+      <div className="mode-tabs" role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'merge'}
+          className={`mode-tabs__button${mode === 'merge' ? ' mode-tabs__button--active' : ''}`}
+          onClick={() => setMode('merge')}
+        >
+          結合
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={mode === 'split'}
+          className={`mode-tabs__button${mode === 'split' ? ' mode-tabs__button--active' : ''}`}
+          onClick={() => setMode('split')}
+        >
+          分割
+        </button>
+      </div>
 
       {globalErrors.length > 0 && (
         <div className="error-banner" role="alert">
@@ -305,37 +331,43 @@ export default function App() {
       )}
 
       <main className="app-main">
-        <section className="section">
-          <FileDropzone onFilesAdded={handleFilesAdded} onError={handleDropzoneError} />
-          {isProcessingFiles && <p className="loading-text">ファイルを読み込み中…</p>}
-        </section>
+        {mode === 'merge' && (
+          <>
+            <section className="section">
+              <FileDropzone onFilesAdded={handleFilesAdded} onError={handleDropzoneError} />
+              {isProcessingFiles && <p className="loading-text">ファイルを読み込み中…</p>}
+            </section>
 
-        {files.length > 0 && (
-          <section className="section">
-            <h2>ファイル一覧</h2>
-            <FileList
-              files={files}
-              onReorder={handleReorder}
-              onPageRangeChange={handlePageRangeChange}
-              onRemoveFile={handleRemoveFile}
-            />
-          </section>
+            {files.length > 0 && (
+              <section className="section">
+                <h2>ファイル一覧</h2>
+                <FileList
+                  files={files}
+                  onReorder={handleReorder}
+                  onPageRangeChange={handlePageRangeChange}
+                  onRemoveFile={handleRemoveFile}
+                />
+              </section>
+            )}
+
+            {orderedPages.length > 0 && (
+              <section className="section">
+                <h2>結合後のページプレビュー</h2>
+                <p className="section-hint">ページをドラッグすると、ファイルをまたいで順序を入れ替えられます。</p>
+                <PagePreviewGrid pages={orderedPages} onReorder={handlePageReorder} />
+              </section>
+            )}
+
+            <section className="section merge-section">
+              <MergeSection items={mergeItems} disabled={mergeDisabled} />
+              {hasRangeError && (
+                <p className="merge-hint">ページ範囲の指定に誤りがあるファイルがあります。修正してください。</p>
+              )}
+            </section>
+          </>
         )}
 
-        {orderedPages.length > 0 && (
-          <section className="section">
-            <h2>結合後のページプレビュー</h2>
-            <p className="section-hint">ページをドラッグすると、ファイルをまたいで順序を入れ替えられます。</p>
-            <PagePreviewGrid pages={orderedPages} onReorder={handlePageReorder} />
-          </section>
-        )}
-
-        <section className="section merge-section">
-          <MergeSection items={mergeItems} disabled={mergeDisabled} />
-          {hasRangeError && (
-            <p className="merge-hint">ページ範囲の指定に誤りがあるファイルがあります。修正してください。</p>
-          )}
-        </section>
+        {mode === 'split' && <SplitSection />}
       </main>
     </div>
   );
